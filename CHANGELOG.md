@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.21.9-soffits.1 (2026-11-29)
+
+Merged upstream 0.21.7, 0.21.8 and 0.21.9.
+
+- `passwordFile` now follows upstream 0.21.9 (our contribution): a password file is capped at 4 KiB, read from the open file so rotated secret mounts work, and picked up on the next call. In multi-person mode the personal form can choose calendars on the administrator's server, and iCloud discovery uses the credentials of the selected account. `passwordFile` is kept out of the host's live form.
+- The toolbar wraps on narrow screens so the color swatches stay reachable (upstream 0.21.8).
+- Update-check results that arrive late no longer overwrite newer ones (upstream 0.21.7); this fork has no in-panel updater, so it has no effect here.
+
 ## 0.21.6-soffits.1 (2026-11-26)
 
 Merged upstream 0.21.6 and the following theme/font update.
