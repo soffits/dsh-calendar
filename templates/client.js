@@ -553,7 +553,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 days.push(d);
             return days;
         }
-        /** 事件排序：全天在前，然后按开始时间。 */
+        /** 先按日期排序，同一天内全天在前，再按开始时间。 */
         function sortForDisplay(events) {
             // Day first, then all-day before timed, then start time: an all-day event only leads its own day.
             return events.slice().sort((a, b) => {
@@ -779,8 +779,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
          *      按渲染闭包挂/摘会出现「摘不掉 → 卸载后 pointerup 替用户提交一次改期」。
          */
         function WeekView(props) {
-            const { anchor, events, onPick, onCreateAt: createFromSlot, onReschedule, conflicted, canCreate = true } = props;
-            const onCreateAt = canCreate ? createFromSlot : () => { };
+            const { anchor, events, onPick, onCreateAt, onReschedule, conflicted, canCreate = true } = props;
             /** 示例模式下没有 onReschedule：不做改期，也不显示拖拽提示。 */
             const canEdit = typeof onReschedule === "function";
             const HOUR_PX = 44;
@@ -968,7 +967,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 };
             }, []);
             const beginDrag = (event, pointerEvent, mode) => {
-                if (canEdit !== true)
+                if (!canEdit || event.readOnly === true)
                     return; // 示例模式：不落盘就不给拖
                 if (pointerEvent.button !== undefined && pointerEvent.button !== 0)
                     return;
@@ -1000,7 +999,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     onPick(event);
                     return;
                 }
-                if (canEdit !== true)
+                if (!canEdit || event.readOnly === true)
                     return;
                 const slot = slotFromEvent(event);
                 let deltaDays = 0;
@@ -1040,14 +1039,15 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     const top = (from.getHours() * 60 + from.getMinutes()) * (HOUR_PX / 60);
                     const height = Math.max(18, ((to - from) / 60000) * (HOUR_PX / 60));
                     const dragging = ghost !== null && ghost.uid === event.uid;
+                    const movable = canEdit && event.readOnly !== true;
                     return h("div", {
                         key: eventKey(event),
                         role: "button",
                         tabIndex: 0,
                         "data-uid": event.uid,
-                        className: clsx(styles["dshc-slot"], eventClass(event), canEdit && styles.movable, dragging && styles.dragging, conflicted?.has(event) && styles.conflicted),
+                        className: clsx(styles["dshc-slot"], eventClass(event), movable && styles.movable, dragging && styles.dragging, conflicted?.has(event) && styles.conflicted),
                         style: Object.assign({ top: top + "px", height: height + "px" }, laneStyle(lane)),
-                        title: event.summary + " " + hhmm(from) + "\u2013" + hhmm(to) + (canEdit === true ? " · " + t("drag.moveTitle") : ""),
+                        title: event.summary + " " + hhmm(from) + "\u2013" + hhmm(to) + (movable ? " · " + t("drag.moveTitle") : ""),
                         onPointerDown: (e) => beginDrag(event, e, "move"),
                         onKeyDown: (e) => onKeyDown(event, e),
                         onClick: (clickEvent) => {
@@ -1059,7 +1059,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                             }
                             onPick(event);
                         }
-                    }, h("div", { className: styles["dshc-slot-title"] }, event.summary), h("div", { className: styles["dshc-slot-time"] }, hhmm(from) + "\u2013" + hhmm(to)), canEdit === true ? h("div", { className: styles["dshc-resize"], title: t("drag.resizeTitle"), onPointerDown: (e) => { e.stopPropagation(); beginDrag(event, e, "resize"); } }) : null);
+                    }, h("div", { className: styles["dshc-slot-title"] }, event.summary), h("div", { className: styles["dshc-slot-time"] }, hhmm(from) + "\u2013" + hhmm(to)), movable ? h("div", { className: styles["dshc-resize"], title: t("drag.resizeTitle"), onPointerDown: (e) => { e.stopPropagation(); beginDrag(event, e, "resize"); } }) : null);
                 });
                 const ghostBlock = ghost !== null && ghost.slot.dayKey === key
                     ? h("div", {
@@ -1068,7 +1068,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                         key: "__ghost"
                     }, h("div", { className: styles["dshc-slot-title"] }, ghost.conflicts > 0 ? t("drag.conflict", { n: ghost.conflicts }) + " · " + t("drag.keep") : t("drag.drop")), h("div", { className: styles["dshc-slot-time"] }, pad2(Math.floor(ghost.slot.minutes / 60)) + ":" + pad2(ghost.slot.minutes % 60) + " \u2192 " + pad2(Math.floor((ghost.slot.minutes + ghost.slot.durationMinutes) / 60)) + ":" + pad2((ghost.slot.minutes + ghost.slot.durationMinutes) % 60)))
                     : null;
-                const hourSlots = Array.from({ length: 24 }, (_, hour) => h("button", {
+                const hourSlots = canCreate ? Array.from({ length: 24 }, (_, hour) => h("button", {
                     key: hour, type: "button", className: styles.hourSlot, "data-hour": hour,
                     "aria-label": formatDay(day, { withYear: true }) + " " + pad2(hour) + ":00 · " + t("action.new"),
                     tabIndex: hour === 7 ? 0 : -1,
@@ -1082,19 +1082,19 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                         event.preventDefault();
                         event.currentTarget.parentElement.querySelector('[data-hour="' + (hour + change) + '"]')?.focus();
                     }
-                }));
+                })) : null;
                 return h("div", { key },
                     h("div", { className: clsx(styles["dshc-dayhead"], key === today && "today"), "aria-current": key === today ? "date" : undefined },
                         weekDayLabel(isoWeekday(day) - 1), h("b", null, day.getDate())
                     ),
                     h("div", {
                         className: clsx(styles["dshc-daycol"], key === today && "today"), "data-day": key,
-                        onClick: clickEvent => {
+                        onClick: canCreate ? clickEvent => {
                             if (clickEvent.target !== clickEvent.currentTarget)
                                 return;
                             if (suppressClick.current) { suppressClick.current = false; return; }
                             onCreateAt(day);
-                        }
+                        } : undefined
                     }, hourSlots, blocks, ghostBlock)
                 );
             });
@@ -1859,6 +1859,8 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
             const [confirmDelete, setConfirmDelete] = useState(false);
             const [configured, setConfigured] = useState(null);
             const [conn, setConn] = useState(null);
+            const readOnly = conn?.readOnly === true;
+            const cannotEdit = event => readOnly || event?.readOnly === true;
             const [connOpen, setConnOpen] = useState(false);
             const [tool, setTool] = useState("schedule");
             const [layout, setLayout] = useState(loadCalendarLayout);
@@ -2088,6 +2090,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     notify(t("demo.banner"));
                     return;
                 }
+                if (cannotEdit(event)) return;
                 // 重复日程暂不支持拖动改期：CalDAV 里整个系列是一个对象，而 update 只能改 master 的
                 // DTSTART —— 把「这次实例的目标时间」发过去等于**重锚系列起点**（早于它的实例全丢、
                 // COUNT/UNTIL 语义被改，撤销也回不到原系列）。评审实测过，这里必须先挡住。
@@ -2104,7 +2107,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
             };
             /** 撤销：把上一次改期前的 start/end 再写回去。 */
             const undoMove = async () => {
-                if (undo === null)
+                if (undo === null || readOnly)
                     return;
                 const target = undo;
                 setUndo(null);
@@ -2136,6 +2139,10 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     setFormError(t("demo.banner"));
                     return;
                 }
+                if (cannotEdit(data.events.find(event => event.uid === form.uid))) {
+                    setFormError(t("state.readonly"));
+                    return;
+                }
                 setBusy(true);
                 setFormError(null);
                 try {
@@ -2161,6 +2168,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     notify(t("demo.banner"));
                     return;
                 }
+                if (cannotEdit(event)) return;
                 setBusy(true);
                 try {
                     await api("delete", { uid: event.uid, ...(isRecurring(event) ? { scope: "series" } : {}) });
@@ -2190,7 +2198,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     notify(t("demo.banner"));
                     return;
                 }
-                if (conn?.readOnly === true) {
+                if (readOnly) {
                     notify(calendarText("这个日历是只读的。", "This calendar is read-only."));
                     return;
                 }
@@ -2214,7 +2222,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
             const openEvent = event => {
                 setConfirmDelete(false);
                 setFormError(null);
-                if (workbench && !demo && !isRecurring(event)) {
+                if (workbench && !demo && !cannotEdit(event) && !isRecurring(event)) {
                     setDraft(draftOfEvent(event));
                 } else {
                     setSelected(event);
@@ -2230,6 +2238,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 setConfirmDelete(false);
             };
             const editEvent = async event => {
+                if (cannotEdit(event)) return;
                 if (!isRecurring(event) || demo) {
                     closeReview();
                     setDraft(draftOfEvent(event));
@@ -2269,7 +2278,6 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
             const selectLayout = value => { setLayout(value); storeCalendarPreference(CALENDAR_LAYOUT_KEY, value); };
             const selectPalette = value => { setPalette(value); storeCalendarPreference(CALENDAR_PALETTE_KEY, value); };
             const reviewConflicts = () => setUtility("conflicts");
-            const readOnly = conn?.readOnly === true;
             const canCreate = !demo && configured !== null && !toolBusy && !readOnly;
             const closeTour = (restoreFocus = false) => {
                 writeCalendarTourDone();
@@ -2465,7 +2473,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 ? h(IcsImportPanel, { onBusy: setImportBusy, onClose: backToSchedule, onConnection: () => setConnOpen(true), onImported: reload })
                 : availabilityOpen ? h(AvailabilityPanel, {
                     anchor, onBusy: setAvailabilityBusy, onClose: backToSchedule,
-                    onChoose: slot => {
+                    onChoose: readOnly ? undefined : slot => {
                         backToSchedule();
                         setAnchor(new Date(slot.start));
                         setConfirmDelete(false);
@@ -2485,7 +2493,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 h("div", { className: styles["dshc-shell"] },
                     topbar, compactToolbar,
                     banner ? h("div", { className: styles["dshc-alert"], role: "status" }, banner) : null,
-                    undo ? h("div", { className: styles["dshc-undo"], role: "status", "data-window-drag-exclude": "" },
+                    undo && !readOnly ? h("div", { className: styles["dshc-undo"], role: "status", "data-window-drag-exclude": "" },
                         h("span", null, t("move.saved") + " · " + (undo.summary || "")),
                         h(Btn, { onClick: undoMove }, t("move.undo"))
                     ) : null,
@@ -2515,7 +2523,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                     }
                 }) : null,
                 selected ? h(EventReview, {
-                    event: selected, readOnly: demo || readOnly || selected?.readOnly === true, events: data.events, busy, confirmDelete, setConfirmDelete,
+                    event: selected, readOnly: demo || cannotEdit(selected), demo, events: data.events, busy, confirmDelete, setConfirmDelete,
                     onClose: closeReview, onEdit: editEvent, onDelete: remove
                 }) : null,
                 draft ? h(EventForm, {
