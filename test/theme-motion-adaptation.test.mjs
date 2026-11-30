@@ -356,39 +356,61 @@ test('v3 header, sliding tab indicator, resizable split sidebar, shimmer skeleto
   }
 });
 
-test('a read-only connection shows no create or import controls, and each calendar can be hidden', async () => {
+test('each connected calendar can be hidden from the sidebar', async () => {
   const day = new Date();
   day.setHours(12, 0, 0, 0);
   const at = (hours) => new Date(day.getTime() + hours * 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const { react, probe, render } = await mountEnv({
-    withHostModal: true,
-    connection: { readOnly: true, calendars: [{ id: 'home', name: 'Home', readOnly: true }, { id: 'work', name: 'Work', readOnly: true }] },
+    connection: { calendars: [{ id: 'home', name: 'Home' }, { id: 'work', name: 'Work' }] },
     events: [
-      { uid: 'https://example.test/dav/home/a.ics', summary: 'Home thing', start: at(0), end: at(1), allDay: false, calendarId: 'home', calendarName: 'Home', readOnly: true },
-      { uid: 'https://example.test/dav/work/b.ics', summary: 'Work thing', start: at(2), end: at(3), allDay: false, calendarId: 'work', calendarName: 'Work', readOnly: true },
+      { uid: 'https://example.test/dav/home/a.ics', summary: 'Home thing', start: at(0), end: at(1), allDay: false, calendarId: 'home', calendarName: 'Home' },
+      { uid: 'https://example.test/dav/work/b.ics', summary: 'Work thing', start: at(2), end: at(3), allDay: false, calendarId: 'work', calendarName: 'Work' },
     ],
   });
   const { container, unmount } = await render(react.createElement(probe.CalendarPanel, { workbench: true }));
   try {
     await react.act(async () => new Promise(r => setTimeout(r, 30)));
-    const buttons = () => [...container.querySelectorAll('button')].map(b => b.textContent.trim());
-    assert.equal(buttons().some(text => text.includes('新建日程')), false, 'no New event button');
-    assert.equal(buttons().some(text => text.includes('快速新建')), false, 'no Quick add in the Today ribbon');
-    assert.equal([...container.querySelectorAll('[role="tab"]')].some(tab => tab.textContent.includes('导入')), false, 'no Import tab');
-    const cell = container.querySelector('.dshc-cell');
-    assert.ok(cell);
-    assert.equal(cell.getAttribute('title'), null, 'month cells do not offer to create');
     const boxes = [...container.querySelectorAll('input[type="checkbox"]')];
     const work = boxes.find(box => box.closest('label')?.textContent.includes('Work'));
     assert.ok(boxes.find(box => box.closest('label')?.textContent.includes('Home')) && work, 'one checkbox per calendar');
     assert.match(container.textContent, /Work thing/);
-    const agendaTab = [...container.querySelectorAll('[role="tab"]')].find(tab => tab.textContent.includes('议程'));
-    await react.act(async () => { agendaTab.click(); });
-    assert.ok(container.querySelector('[data-dsh-row]'), 'agenda rows render');
-    assert.equal(container.querySelector('.dsh-row-actions'), null, 'read-only rows have no edit action');
     await react.act(async () => { work.click(); });
     assert.doesNotMatch(container.textContent, /Work thing/, 'unticking a calendar hides its events');
     assert.match(container.textContent, /Home thing/);
+  } finally {
+    await unmount();
+  }
+});
+
+test('a read-only connection shows no create, import or edit controls', async () => {
+  const now = new Date();
+  const start = new Date(now.getTime() + 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const end = new Date(now.getTime() + 5400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const events = [{ uid: 'evt-ro', summary: 'Read only review', start, end, allDay: false }];
+  const label = (container) => [...container.querySelectorAll('button')].map(b => b.textContent).join('|');
+  const writable = await mountEnv({ events });
+  const writableView = await writable.render(writable.react.createElement(writable.probe.CalendarPanel, { workbench: true }));
+  try {
+    assert.match(label(writableView.container), /新建|New event/, 'a writable calendar offers New event');
+    assert.match(label(writableView.container), /导入|Import/, 'a writable calendar offers Import');
+  } finally {
+    await writableView.unmount();
+  }
+  const { win, react, probe, render } = await mountEnv({ events, connection: { readOnly: true } });
+  const { container, unmount } = await render(react.createElement(probe.CalendarPanel, { workbench: true }));
+  try {
+    assert.doesNotMatch(label(container), /新建|New event|快速新建|Quick add|导入|Import/, 'no write buttons on a read-only calendar');
+    const agendaTab = [...container.querySelectorAll('[role="tab"]')].find(t => t.textContent.includes('议程'));
+    await react.act(async () => { agendaTab.click(); });
+    const row = container.querySelector('[data-dsh-row]');
+    assert.ok(row, 'events are still listed');
+    assert.equal(row.querySelector('.dsh-row-actions'), null, 'no edit button on the row');
+    await react.act(async () => { row.querySelector('button').click(); });
+    const detail = container.querySelector('[role="dialog"]');
+    assert.ok(detail, 'the row opens read-only details');
+    assert.match(detail.textContent, /Read only review/);
+    assert.doesNotMatch(label(detail), /编辑|Edit|保存|Save|删除|Delete/);
+    assert.equal(detail.querySelector('input'), null);
   } finally {
     await unmount();
   }

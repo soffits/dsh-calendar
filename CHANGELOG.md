@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.21.10-soffits.1 (2026-11-30)
+
+Merged upstream 0.21.10.
+
+- Read-only connections and the agenda's date order now come from upstream (#11 and #12, our contributions), so the fork's own copies are gone.
+- Still fork-only: the people map, `floatingButton`, the per-calendar show/hide boxes, the phone layout and the removed updater and style pickers.
+
 ## 0.21.9-soffits.1 (2026-11-29)
 
 Merged upstream 0.21.7, 0.21.8 and 0.21.9.
