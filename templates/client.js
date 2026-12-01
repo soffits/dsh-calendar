@@ -1848,7 +1848,11 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
             const [anchor, setAnchor] = useState(() => new Date());
             const [showCalendar, setShowCalendar] = useState(true);
             const [hiddenCalendars, setHiddenCalendars] = useState(() => new Set());
-            const toggleCalendar = id => setHiddenCalendars(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+            const toggleCalendar = id => setHiddenCalendars(previous => {
+                const next = new Set(previous);
+                if (next.has(id)) next.delete(id); else next.add(id);
+                return next;
+            });
             const [demo, setDemo] = useState(false);
             const [reloadToken, setReloadToken] = useState(0);
             const [selected, setSelected] = useState(null);
@@ -1971,9 +1975,14 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 const override = overrides[event.uid];
                 return override === undefined ? event : Object.assign({}, event, override);
             }), [data.events, overrides]);
-            const visibleEvents = useMemo(() => demo ? eventsWithMoves
-                : showCalendar ? eventsWithMoves.filter(event => !event.calendarId || !hiddenCalendars.has(event.calendarId)) : NO_EVENTS,
-                [demo, showCalendar, eventsWithMoves, hiddenCalendars]);
+            const calendarRows = Array.isArray(conn?.calendars) && conn.calendars.length > 1 ? conn.calendars : null;
+            const calendarVisible = calendarRows ? calendarRows.some(row => !hiddenCalendars.has(row.id)) : showCalendar;
+            const visibleEvents = useMemo(() => {
+                if (demo) return eventsWithMoves;
+                if (!calendarVisible) return NO_EVENTS;
+                if (!calendarRows || !hiddenCalendars.size) return eventsWithMoves;
+                return eventsWithMoves.filter(event => !hiddenCalendars.has(event.calendarId));
+            }, [demo, calendarVisible, calendarRows, eventsWithMoves, hiddenCalendars]);
             const { count: conflicts, conflicted, overlap } = useMemo(() => conflictSummary(visibleEvents), [visibleEvents]);
             const source = conn?.configured ? conn.calendar || connectionSummary(conn) : null;
             /**
@@ -2216,6 +2225,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 if (connectionOpen) backToSchedule();
                 setDemo(false);
                 setShowCalendar(!value?.disconnected);
+                setHiddenCalendars(new Set());
                 reload();
                 notify(value?.disconnected ? calendarText("已断开连接，随时可以重新连接。", "Disconnected. You can reconnect anytime.") : t("conn.savedToast"));
             };
@@ -2414,7 +2424,7 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 const calendar = view === "week"
                     ? h(WeekView, { ...calendarProps, onReschedule: demo || readOnly ? undefined : reschedule })
                     : view === "agenda" ? h(AgendaView, calendarProps) : h(MonthView, calendarProps);
-                const message = !demo && !showCalendar
+                const message = !demo && !calendarVisible
                     ? calendarText("当前日历已隐藏。", "The connected calendar is hidden.")
                     : !demo && view !== "agenda" && !data.loading && data.events.length === 0 && !data.error
                         ? readOnly ? calendarText("这段时间没有日程。", "Nothing scheduled in this range.") : calendarText("这段时间没有日程。点日期格或「新建日程」开始。", "Nothing scheduled in this range. Click a date or use New event.")
@@ -2428,8 +2438,8 @@ window.__ModuleLoader__.load({ id: "dsh-calendar", factory: (require) => {
                 resizable: workbench && !compact,
                 rail: compact ? null : h(ScheduleRail, {
                     id: viewId + "-sidebar",
-                    anchor, onPick: setAnchor, source, showing: showCalendar, onVisibilityChange: setShowCalendar,
-                    calendars: Array.isArray(conn?.calendars) && conn.calendars.length > 1 ? conn.calendars : null, hiddenCalendars, onToggleCalendar: toggleCalendar,
+                    anchor, onPick: setAnchor, source, showing: calendarVisible, onVisibilityChange: setShowCalendar,
+                    calendars: calendarRows, hiddenCalendars, onToggleCalendar: toggleCalendar,
                     conflicts, overlap, workbench, loading: configured === null,
                     onReviewConflicts: workbench ? reviewConflicts : undefined
                 })
