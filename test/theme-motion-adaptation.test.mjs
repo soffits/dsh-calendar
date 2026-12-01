@@ -12,7 +12,7 @@ if (!SOURCE.includes('return module.exports;')) {
 }
 const PATCHED = SOURCE.replace('return module.exports;', EXPOSE + '\nreturn module.exports;');
 
-async function mountEnv({ withHostModal = false, darkHost = false, events = [], connection = {}, scheduleTour } = {}) {
+async function mountEnv({ withHostModal = false, darkHost = false, events = [], scheduleTour, readOnly = false, calendars } = {}) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
     pretendToBeVisual: true,
     url: 'http://localhost/',
@@ -23,7 +23,7 @@ async function mountEnv({ withHostModal = false, darkHost = false, events = [], 
   win.fetch = async (_url, init) => {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     if (body.action === 'connection') {
-      return { ok: true, status: 200, json: async () => ({ ok: true, value: { configured: true, provider: 'custom', caldavUrl: 'https://example.test/dav', username: 'u', ...connection } }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: { configured: true, provider: 'custom', caldavUrl: 'https://example.test/dav', username: 'u', ...(readOnly ? { readOnly: true } : {}), ...(calendars ? { calendars } : {}) } }) };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true, value: { count: events.length, start: '', end: '', events } }) };
   };
@@ -356,27 +356,45 @@ test('v3 header, sliding tab indicator, resizable split sidebar, shimmer skeleto
   }
 });
 
-test('each connected calendar can be hidden from the sidebar', async () => {
+test('each calendar of a multi-calendar connection can be hidden from the sidebar', async () => {
   const day = new Date();
   day.setHours(12, 0, 0, 0);
   const at = (hours) => new Date(day.getTime() + hours * 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const { react, probe, render } = await mountEnv({
-    connection: { calendars: [{ id: 'home', name: 'Home' }, { id: 'work', name: 'Work' }] },
-    events: [
-      { uid: 'https://example.test/dav/home/a.ics', summary: 'Home thing', start: at(0), end: at(1), allDay: false, calendarId: 'home', calendarName: 'Home' },
-      { uid: 'https://example.test/dav/work/b.ics', summary: 'Work thing', start: at(2), end: at(3), allDay: false, calendarId: 'work', calendarName: 'Work' },
-    ],
-  });
+  const events = [
+    { uid: 'home-1', summary: 'Home thing', start: at(0), end: at(1), allDay: false, calendarId: 'home', calendarName: 'Home' },
+    { uid: 'work-1', summary: 'Work thing', start: at(2), end: at(3), allDay: false, calendarId: 'work', calendarName: 'Work' },
+    { uid: 'old-1', summary: 'Legacy entry', start: at(4), end: at(5), allDay: false },
+  ];
+  const calendars = [{ id: 'home', name: 'Home' }, { id: 'work', name: 'Work' }];
+  const { react, probe, render } = await mountEnv({ events, calendars });
   const { container, unmount } = await render(react.createElement(probe.CalendarPanel, { workbench: true }));
   try {
     await react.act(async () => new Promise(r => setTimeout(r, 30)));
-    const boxes = [...container.querySelectorAll('input[type="checkbox"]')];
-    const work = boxes.find(box => box.closest('label')?.textContent.includes('Work'));
-    assert.ok(boxes.find(box => box.closest('label')?.textContent.includes('Home')) && work, 'one checkbox per calendar');
+    const box = (name) => [...container.querySelectorAll('input[type="checkbox"]')].find(input => input.closest('label')?.textContent.includes(name));
+    assert.ok(box('Home') && box('Work'), 'one checkbox per calendar');
     assert.match(container.textContent, /Work thing/);
-    await react.act(async () => { work.click(); });
+    await react.act(async () => { box('Work').click(); });
     assert.doesNotMatch(container.textContent, /Work thing/, 'unticking a calendar hides its events');
     assert.match(container.textContent, /Home thing/);
+    assert.match(container.textContent, /Legacy entry/);
+    await react.act(async () => { box('Home').click(); });
+    assert.doesNotMatch(container.textContent, /Home thing/);
+    assert.doesNotMatch(container.textContent, /Legacy entry/, 'all hidden also hides entries without a calendar id');
+    assert.match(container.textContent, /hidden|已隐藏/, 'says so when every calendar is hidden');
+    await react.act(async () => { box('Work').click(); });
+    assert.match(container.textContent, /Work thing/, 'ticking it again brings the events back');
+    const refresh = () => react.act(async () => { container.querySelector('button[aria-label="刷新"]').click(); });
+    const work = calendars.pop();
+    await refresh();
+    const single = container.querySelector('aside input[type="checkbox"]');
+    assert.equal(single.checked, true);
+    assert.match(container.textContent, /Home thing/, 'the visible single calendar ignores previous per-calendar exclusions');
+    await react.act(async () => { single.click(); });
+    assert.doesNotMatch(container.textContent, /Home thing/);
+    calendars.push(work);
+    await refresh();
+    assert.equal(box('Work').checked, true, 'the old single switch cannot disable individual checkboxes');
+    assert.match(container.textContent, /Work thing/);
   } finally {
     await unmount();
   }
@@ -396,7 +414,7 @@ test('a read-only connection shows no create, import or edit controls', async ()
   } finally {
     await writableView.unmount();
   }
-  const { win, react, probe, render } = await mountEnv({ events, connection: { readOnly: true } });
+  const { win, react, probe, render } = await mountEnv({ events, readOnly: true });
   const { container, unmount } = await render(react.createElement(probe.CalendarPanel, { workbench: true }));
   try {
     assert.doesNotMatch(label(container), /新建|New event|快速新建|Quick add|导入|Import/, 'no write buttons on a read-only calendar');

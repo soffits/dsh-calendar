@@ -1,11 +1,18 @@
 # 更新记录
 
+## 0.21.11-soffits.1 (2026-12-01)
+
+Merged upstream 0.21.11.
+
+- Showing or hiding each calendar of a multi-calendar connection now comes from upstream (#13, our contribution), so the fork's own copy is gone. Hiding every calendar also hides older events with no calendar, and saving or disconnecting resets the hidden state.
+- Still fork-only: the people map, `floatingButton`, the phone layout and the removed updater and style pickers.
+
 ## 0.21.10-soffits.1 (2026-11-30)
 
 Merged upstream 0.21.10.
 
 - Read-only connections and the agenda's date order now come from upstream (#11 and #12, our contributions), so the fork's own copies are gone.
-- Still fork-only: the people map, `floatingButton`, the per-calendar show/hide boxes, the phone layout and the removed updater and style pickers.
+- Still fork-only: the people map, `floatingButton`, the phone layout and the removed updater and style pickers.
 
 ## 0.21.9-soffits.1 (2026-11-29)
 
