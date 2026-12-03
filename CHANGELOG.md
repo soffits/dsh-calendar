@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.21.13-soffits.1 (2026-12-03)
+
+Merged upstream 0.21.12 and 0.21.13.
+
+- The phone layout (one-column sidebar, wrapped long names, larger touch targets) now comes from upstream (#14, our contribution), with upstream's later touch-target fixes and a browser layout test (`pnpm run test:layout`, needs Chrome), trimmed to the controls this fork still has.
+- Still fork-only: the people map, `floatingButton` and the removed updater and style pickers.
+
 ## 0.21.11-soffits.1 (2026-12-01)
 
 Merged upstream 0.21.11.
