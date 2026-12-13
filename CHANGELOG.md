@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.22.0-soffits.1 (2026-12-13)
+
+Merged upstream 0.21.14 and 0.22.0.
+
+- Month view: selecting a date with events, or its "+N", opens the whole day's list. On narrow calendars the date shows a count instead of clipped titles. Cancelling an edit returns to that list, and the delete confirmation sits next to its buttons.
+- Search: the top bar's search box finds events by title or location in the current view (Ctrl+Shift+K, or Cmd+Shift+K on macOS). The agenda starts on the selected day and steps through 30-day windows.
+- Week view scrolls to the selected day, overlapping events share columns only with the events they overlap, and an event that ends at midnight no longer takes space on the next day.
+- Without a connection the panel offers to connect or to open a read-only sample, and free-time and conflict messages are hidden while a calendar is hidden, still loading or failed to load.
+- Quick draft: closing the picker stops model requests that haven't started, and clipping a long title or location no longer splits an emoji.
+- Still fork-only: the people map, `floatingButton`, and the removed updater and style, font, layout and palette pickers. Upstream's new Appearance button and bar, the update footer on the welcome screen and the guide that opens by itself are left out for the same reason. The upstream changes to the bundled update checker (0.21.14) don't apply here.
+
 ## 0.21.13-soffits.1 (2026-12-03)
 
 Merged upstream 0.21.12 and 0.21.13.
