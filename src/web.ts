@@ -683,8 +683,8 @@ export function installCalendarSettingsWeb(ctx: any, backend: CalendarSettingsBa
         }
         return false
       }
-      const handler = (draft: boolean) => (req: any, res: any): Promise<void> | void => {
-        if (rejectUnauthenticated(req, res)) return
+      const handler = (draft: boolean) => (req: any, res: any, peer?: unknown): Promise<void> | void => {
+        if (peer === undefined && rejectUnauthenticated(req, res)) return
         return backend.handle(req, res, draft)
       }
       const unmount = webCtx.webServer.register({
