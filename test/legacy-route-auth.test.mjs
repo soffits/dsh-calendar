@@ -101,3 +101,17 @@ test('authorized legacy requests preserve settings GET, settings POST and draft 
   assert.equal(checked.length, 3)
   assert.equal(mounted.backendCalls(), 3)
 })
+
+test('on DSH 0.3 the Peer DSH hands over admits the request without the removed connection checks', async () => {
+  const mounted = setup({ admit() { throw new Error('admit needs connection.authentication') } })
+  for (const [path, method, expectedDraft] of [[SETTINGS_ROUTE, 'GET', false], [SETTINGS_ROUTE, 'POST', false], [DRAFT_ROUTE, 'POST', true]]) {
+    const res = response()
+    await mounted.routes.get(path).handler(request(() => {}, method), res, { principal: { kind: 'owner' } })
+    assert.equal(res.status, 200)
+    assert.match(res.body, new RegExp(`"draft":${expectedDraft}`))
+  }
+  const refused = response()
+  await mounted.routes.get(SETTINGS_ROUTE).handler(request(() => {}), refused)
+  assert.equal(refused.status, 403)
+  assert.equal(mounted.backendCalls(), 3)
+})

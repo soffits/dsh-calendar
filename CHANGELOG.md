@@ -1,5 +1,9 @@
 # 更新记录
 
+## Unreleased
+
+- Runs on DSH 0.3 as well as 0.2.2. DSH 0.3 removed `connection.requestRejection` and only lets `connection.admit` run for plugins that inject `connection.authentication`, so the settings panel answered 403 there, both the local settings routes and the per-person `/api/dsh-calendar/*` routes. The local routes now take the Peer DSH 0.3 hands them, and the per-person routes use the owner Peer the Fetch carrier already admitted, with the person still coming from `requestIdentity`. On 0.2.2 nothing changes.
+
 ## 0.22.0-soffits.1 (2026-12-13)
 
 Merged upstream 0.21.14 and 0.22.0.

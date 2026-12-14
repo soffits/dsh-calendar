@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, AUTH_SETTINGS_ROUTE, personFor, resolveCalendarCaller } from '../lib/index.js'
 
-function mount(t, config) {
+const v02 = { requestRejection() {}, admit: () => ({ peer: { principal: { kind: 'owner' } } }) }
+const v03 = { browserPeer: { principal: { kind: 'owner' } }, admit() { throw new Error('admit needs connection.authentication') } }
+
+function mount(t, config, connection = v02) {
   const directory = mkdtempSync(join(tmpdir(), 'calendar-people-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const routes = new Map()
@@ -17,7 +20,7 @@ function mount(t, config) {
     get(name) { return name === 'settings' ? provider : name === 'requestIdentity' ? { current: () => user } : undefined },
     effect(fn) { fn() },
     inject() {},
-    connection: { admit: () => ({ peer: { principal: { kind: 'owner' } } }), fetch: { register(route) { routes.set(route.path, route); return () => {} } } },
+    connection: { ...connection, fetch: { register(route) { routes.set(route.path, route); return () => {} } } },
   }
   const dir = join(directory, 'people')
   apply(ctx, { tools: false, connectionsDir: dir, ...config(directory) })
@@ -48,6 +51,16 @@ test('a people map turns per-person mode on, and several sign-ins share one name
   await f.request({ action: 'saveConnection', provider: 'custom', username: 'S', password: 'p', caldavUrl: 'https://s.invalid/cal/', test: false })
   assert.ok(existsSync(join(f.dir, 'alice.json')))
   assert.equal(readFileSync(join(f.dir, 'alice.json'), 'utf8').includes('"S"'), false, 'an unmapped sign-in never reaches a mapped file')
+  f.signIn(null)
+  assert.equal((await f.request({ action: 'connection' })).status, 403)
+})
+
+test('on DSH 0.3 a signed-in person reaches their own file without the removed connection checks', async t => {
+  const f = mount(t, () => ({ people: { 'sub-a': 'alice' } }), v03)
+  f.signIn('sub-a')
+  await f.request({ action: 'saveConnection', provider: 'custom', username: 'ALICE', password: 'p', caldavUrl: 'https://alice.invalid/cal/', test: false })
+  assert.ok(existsSync(join(f.dir, 'alice.json')))
+  assert.equal((await f.request({ action: 'connection' })).body.value.username, 'ALICE')
   f.signIn(null)
   assert.equal((await f.request({ action: 'connection' })).status, 403)
 })
